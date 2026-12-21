@@ -2,10 +2,7 @@ const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),
 const dir=path.resolve(process.env.DATA_DIR||'data');fs.mkdirSync(dir,{recursive:true});
 const catalog=path.join(dir,'catalog.json');
 let uploads=[];try{uploads=JSON.parse(fs.readFileSync(catalog,'utf8'))}catch(e){if(e.code!=='ENOENT')throw e}
-const genres=['Lo-fi','Chill','Ambient','Electronic','Piano','Jazz-inspired','Focus','Retro','Acoustic','Sleep'];
-const words=['Midnight','Golden','Velvet','Ocean','Neon','Cloud','Silver','Dream','Quiet','Crystal','Rain','Starlight','Blue','Dawn','Echo','Sunset','Lunar','Forest','City','Solstice'];
-const nouns=['Horizons','Waves','Letters','Skies','Trails','Lights','Gardens','Memories','Rivers','Journeys','Mirrors','Breeze','Reflections','Stations','Islands','Drift','Shadows','Bloom','Pulse','Dunes','Whispers','Orbits','Rainfall','Shore','Days'];
-const tracks=Array.from({length:500},(_,i)=>({id:'s'+(i+1),title:words[i%20]+' '+nouns[Math.floor(i/20)],artist:'SoundWave Originals',genre:genres[i%10],duration:48,seed:i+1}));
+const tracks=[];
 const types={'audio/mpeg':'mp3','audio/wav':'wav','audio/x-wav':'wav','audio/ogg':'ogg','audio/mp4':'m4a','audio/aac':'aac','audio/flac':'flac','audio/webm':'webm'};
 function json(res,status,obj){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(obj))}
 function authorized(req){const a=Buffer.from(req.headers.authorization||''),b=Buffer.from('Bearer '+(process.env.ADMIN_PASSWORD||''));return !!process.env.ADMIN_PASSWORD&&a.length===b.length&&crypto.timingSafeEqual(a,b)}
