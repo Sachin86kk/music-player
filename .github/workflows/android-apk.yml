@@ -1,0 +1,38 @@
+name: Build Android APK
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-apk.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build signed debug APK
+        run: gradle -p android :app:assembleDebug --no-daemon
+      - name: Prepare APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk SoundWave.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SoundWave-APK
+          path: SoundWave.apk
+          if-no-files-found: error
+      - name: Publish installable APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "android-v1.0.0-$GITHUB_RUN_NUMBER" SoundWave.apk --title "SoundWave Android v1.0.0" --notes "Android WebView edition of SoundWave. Debug-signed APK for sideloading; internet required."
