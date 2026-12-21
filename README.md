@@ -1,5 +1,5 @@
-# SoundWave
+# SoundWave — Bollywood Edition
 
-A self-hosted music discovery player. Public Audius tracks are fetched on demand using the official API, with search, paginated results, artwork and direct playback. No third-party recordings are downloaded or stored. Restricted tracks are excluded and provider playback restrictions are respected. Commercial releases are not guaranteed to be available; Spotify search is an external link only. There is no claim that 100,000 tracks have been imported or verified.
+Hindi film music discovery from 1950s classics through 2026 releases. Includes 21 curated Spotify albums and playlists with official embedded playback and artwork when supplied by Spotify. Direct Audius discovery is restricted to Hindi/Bollywood-related matches using metadata heuristics; these are not guaranteed original film recordings. Spotify playback availability and length depend on Spotify and the listener's account, region and browser. No third-party audio is copied or stored; 5,000 unique original recordings have not been imported or verified.
 
-Run `npm start` (Node 20+). Open http://localhost:3000. Optionally set `AUDIUS_API_KEY` for API request limits. Set `ADMIN_PASSWORD` to enable authorized uploads and `DATA_DIR` to a persistent storage directory. Upload only recordings you have rights to host. Local playlists and likes are saved in the browser. The player supports expanded, draggable floating and browser fullscreen modes.
+Run `npm start` (Node 20+). Set `ADMIN_PASSWORD` to enable authorized uploads and `DATA_DIR` for persistent storage. Optional `AUDIUS_API_KEY` for provider request limits. Local saved playlists and likes are preserved. Upload only recordings you have rights to distribute.
