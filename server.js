@@ -4,6 +4,18 @@ const catalog=path.join(dir,'catalog.json');
 let uploads=[];try{uploads=JSON.parse(fs.readFileSync(catalog,'utf8'))}catch(e){if(e.code!=='ENOENT')throw e}
 const tracks=[];
 const artCache=new Map();
+let spotifyToken=null,spotifyTokenExpiry=0;
+async function getSpotifyToken(){
+ if(!process.env.SPOTIFY_CLIENT_ID||!process.env.SPOTIFY_CLIENT_SECRET)return null;
+ if(spotifyToken&&Date.now()<spotifyTokenExpiry)return spotifyToken;
+ const auth=Buffer.from(process.env.SPOTIFY_CLIENT_ID+':'+process.env.SPOTIFY_CLIENT_SECRET).toString('base64');
+ const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{Authorization:'Basic '+auth,'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=client_credentials',signal:AbortSignal.timeout(10000)});
+ if(!r.ok)throw Error('Spotify authorization failed');
+ const data=await r.json();if(!data.access_token)throw Error('Spotify token unavailable');
+ spotifyToken=data.access_token;spotifyTokenExpiry=Date.now()+Math.max(0,Number(data.expires_in)-60)*1000;return spotifyToken;
+}
+function spotifyImage(s){return typeof s==='string'&&s.startsWith('https://')?s:null}
+
 const types={'audio/mpeg':'mp3','audio/wav':'wav','audio/x-wav':'wav','audio/ogg':'ogg','audio/mp4':'m4a','audio/aac':'aac','audio/flac':'flac','audio/webm':'webm'};
 function json(res,status,obj){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(obj))}
 function authorized(req){const a=Buffer.from(req.headers.authorization||''),b=Buffer.from('Bearer '+(process.env.ADMIN_PASSWORD||''));return !!process.env.ADMIN_PASSWORD&&a.length===b.length&&crypto.timingSafeEqual(a,b)}
@@ -12,6 +24,23 @@ function stream(req,res,t){const f=path.join(dir,t.id+'.'+t.ext);if(!fs.existsSy
 http.createServer(async(req,res)=>{try{
 const u=new URL(req.url,'http://localhost');
 if(['GET','HEAD'].includes(req.method)&&['/favicon.svg','/favicon.ico'].includes(u.pathname)){res.writeHead(200,{'Content-Type':'image/svg+xml','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'});return res.end(req.method==='HEAD'?undefined:"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"15\" fill=\"#101b21\"/><circle cx=\"32\" cy=\"32\" r=\"24\" fill=\"#65f1ba\"/><path d=\"M15 32h7l4-11 7 23 6-19 4 7h6\" fill=\"none\" stroke=\"#09251f\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>")}
+if(req.method==='GET'&&u.pathname==='/api/spotify/playlist'){
+ const id=u.searchParams.get('id')||'',offset=Math.max(0,Math.min(100000,parseInt(u.searchParams.get('offset')||'0',10)||0));
+ if(!/^[A-Za-z0-9]{22}$/.test(id))return json(res,400,{error:'Invalid Spotify playlist ID'});
+ const link='https://open.spotify.com/playlist/'+id;
+ let name='Spotify playlist',artwork=null;
+ if(offset===0){try{const o=new URL('https://open.spotify.com/oembed');o.searchParams.set('url',link);const rr=await fetch(o,{signal:AbortSignal.timeout(6000)});if(rr.ok){const m=await rr.json();name=String(m.title||name);artwork=spotifyImage(m.thumbnail_url)}else if(rr.status===404)return json(res,404,{error:'Playlist unavailable on Spotify'})}catch{}}
+ const fallback=reason=>json(res,200,{id,name,artwork,link,tracks:[],mode:'embed',reason});
+ try{
+ const token=await getSpotifyToken();if(!token)return fallback('Track-by-track listing requires Spotify API credentials. The saved playlist opens in the official player.');
+ const url=new URL('https://api.spotify.com/v1/playlists/'+id+'/items');url.searchParams.set('limit','100');url.searchParams.set('offset',String(offset));url.searchParams.set('market','IN');
+ const result=await fetch(url,{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(12000)});
+ if(!result.ok){if(result.status===401)spotifyTokenExpiry=0;return fallback(result.status===429?'Spotify rate limit reached. Use the playlist player and try again later.':'Spotify does not allow individual track access to this playlist ('+result.status+'). Use the official playlist player.')}
+ const data=await result.json(),items=Array.isArray(data.items)?data.items:[];
+ const tracks=items.flatMap((entry,i)=>{const t=entry.item||entry.track;if(!t||t.type!=='track'||entry.is_local||t.is_local||!/^[A-Za-z0-9]{22}$/.test(t.id||''))return [];return [{id:t.id,title:String(t.name||'Untitled'),artist:(t.artists||[]).map(a=>a.name).join(', '),album:String(t.album?.name||''),artwork:spotifyImage(t.album?.images?.[0]?.url),duration:Number(t.duration_ms)/1000||null,position:offset+i+1,playable:t.is_playable!==false}]});
+ return json(res,200,{id,name,artwork,link,tracks,mode:'tracks',total:Number(data.total)||0,nextOffset:data.next&&items.length?offset+items.length:null,skipped:items.length-tracks.length});
+ }catch{return fallback('Spotify metadata is temporarily unavailable. Open the saved playlist in the official player.')}
+}
 if(req.method==='GET'&&u.pathname==='/api/collection-art'){
 const type=u.searchParams.get('type'),id=u.searchParams.get('id');if(!['album','playlist'].includes(type)||!/^[A-Za-z0-9]{22}$/.test(id||''))return json(res,400,{error:'Invalid collection'});
 const key=type+'/'+id,hit=artCache.get(key);if(hit&&Date.now()-hit.time<3600000)return json(res,200,{artwork:hit.artwork});
